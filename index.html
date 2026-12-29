@@ -22,7 +22,7 @@
       <!-- Carga del documento -->
       <section id="loader" class="loader">
         <h1>Escucha cualquier documento</h1>
-        <p class="lead">Sube un archivo, enlaza un documento o pega un texto en español y escúchalo con una voz natural.</p>
+        <p class="lead">Sube un archivo, enlaza un documento o pega un texto en español o en inglés y escúchalo con una voz natural.</p>
 
         <div class="tabs" role="tablist">
           <button role="tab" class="tab" aria-selected="true" data-tab="file" type="button">Archivo</button>
@@ -35,7 +35,7 @@
             <input type="file" id="file-input" hidden />
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 2.5L17.5 8H14V4.5ZM12 11l4 4h-3v4h-2v-4H8l4-4Z"/></svg>
             <strong>Arrastra un documento aquí</strong>
-            <span>o haz clic para elegirlo · PDF, Word (.docx), TXT, Markdown, HTML</span>
+            <span>o haz clic para elegirlo · PDF, EPUB, Word (.docx), TXT, Markdown, HTML</span>
           </label>
         </div>
 
@@ -116,6 +116,13 @@
             <option value="2">2×</option>
           </select>
         </label>
+        <label class="rate">
+          <span>Idioma</span>
+          <select id="doc-lang" title="Idioma del texto: cambia la pronunciación y las voces">
+            <option value="es">Español</option>
+            <option value="en">English</option>
+          </select>
+        </label>
         <span class="engine-badge" id="engine-badge"></span>
       </div>
       <p class="player-error" id="player-error" role="alert" hidden></p>
@@ -146,14 +153,8 @@
         </fieldset>
 
         <label class="field">
-          <span>Acento</span>
-          <select id="accent">
-            <option value="es-ES">España</option>
-            <option value="es-MX">México</option>
-            <option value="es-US">Latinoamérica (neutro)</option>
-            <option value="es-AR">Argentina</option>
-            <option value="es-CO">Colombia</option>
-          </select>
+          <span id="accent-label">Acento</span>
+          <select id="accent"></select>
         </label>
 
         <div data-engine="browser">

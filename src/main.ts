@@ -11,8 +11,9 @@ import {
   type EngineId,
   type Settings,
 } from './storage';
+import type { Lang } from './text/language';
 import { buildSegments, type Segment } from './text/segment';
-import { BrowserEngine, browserTtsSupported, onVoicesReady, spanishVoices } from './tts/browser';
+import { BrowserEngine, browserTtsSupported, onVoicesReady, voicesFor } from './tts/browser';
 import { ElevenLabsEngine, OpenAIEngine, OPENAI_VOICES } from './tts/cloud';
 import { isCancelled, type TtsEngine } from './tts/types';
 
@@ -51,6 +52,8 @@ const el = {
   openSettings: $('open-settings'),
   settings: $<HTMLDialogElement>('settings'),
   accent: $<HTMLSelectElement>('accent'),
+  accentLabel: $('accent-label'),
+  docLang: $<HTMLSelectElement>('doc-lang'),
   browserVoice: $<HTMLSelectElement>('browser-voice'),
   browserVoiceHint: $('browser-voice-hint'),
   pitch: $<HTMLInputElement>('pitch'),
@@ -96,17 +99,52 @@ function persistSettings(): void {
 // Configuración de los motores
 // ---------------------------------------------------------------------------
 
+const ACCENTS: Record<Lang, [string, string][]> = {
+  es: [
+    ['es-ES', 'España'],
+    ['es-MX', 'México'],
+    ['es-US', 'Latinoamérica (neutro)'],
+    ['es-AR', 'Argentina'],
+    ['es-CO', 'Colombia'],
+  ],
+  en: [
+    ['en-US', 'Estados Unidos'],
+    ['en-GB', 'Reino Unido'],
+    ['en-AU', 'Australia'],
+    ['en-IE', 'Irlanda'],
+    ['en-IN', 'India'],
+  ],
+};
+
+/** Idioma del documento abierto (los documentos antiguos sin idioma son en español). */
+function lang(): Lang {
+  return doc?.lang ?? 'es';
+}
+
+function accent(): string {
+  return lang() === 'en' ? settings.accentEn : settings.accent;
+}
+
+function preferredVoice(): string {
+  return lang() === 'en' ? settings.browserVoiceEn : settings.browserVoice;
+}
+
+function setPreferredVoice(uri: string): void {
+  if (lang() === 'en') settings.browserVoiceEn = uri;
+  else settings.browserVoice = uri;
+}
+
 function applyEngineSettings(): void {
   const b = engines.browser;
-  b.lang = settings.accent;
+  b.lang = accent();
   b.pitch = settings.pitch;
-  const voices = spanishVoices(settings.accent);
-  b.voice = voices.find((v) => v.voice.voiceURI === settings.browserVoice)?.voice ?? voices[0]?.voice ?? null;
+  const voices = voicesFor(lang(), accent());
+  b.voice = voices.find((v) => v.voice.voiceURI === preferredVoice())?.voice ?? voices[0]?.voice ?? null;
 
   const o = engines.openai;
   o.apiKey = settings.openaiKey.trim();
   o.voice = settings.openaiVoice;
-  o.accent = settings.accent;
+  o.accent = accent();
   o.style = settings.openaiStyle.trim();
 
   const e = engines.elevenlabs;
@@ -131,7 +169,7 @@ function updateEngineBadge(): void {
 }
 
 function populateBrowserVoices(): void {
-  const voices = spanishVoices(settings.accent);
+  const voices = voicesFor(lang(), accent());
   el.browserVoice.replaceChildren(
     ...voices.map(({ voice, natural }) => {
       const opt = document.createElement('option');
@@ -140,18 +178,19 @@ function populateBrowserVoices(): void {
       return opt;
     }),
   );
-  const selected = voices.find((v) => v.voice.voiceURI === settings.browserVoice) ?? voices[0];
+  const selected = voices.find((v) => v.voice.voiceURI === preferredVoice()) ?? voices[0];
   if (selected) el.browserVoice.value = selected.voice.voiceURI;
 
   let hint = '';
   if (!browserTtsSupported()) {
     hint = 'Este navegador no admite síntesis de voz. Usa OpenAI o ElevenLabs, o prueba con Chrome, Edge o Safari.';
   } else if (!voices.length) {
-    hint = 'No se han encontrado voces en español en este sistema. Instala una voz en español en los ajustes del sistema, o usa un motor en la nube.';
+    const name = lang() === 'en' ? 'inglés' : 'español';
+    hint = `No se han encontrado voces en ${name} en este sistema. Instala una voz en ${name} en los ajustes del sistema, o usa un motor en la nube.`;
   } else if (!voices[0].natural) {
     hint =
       'Solo hay voces básicas disponibles. Para una lectura más natural, abre la página en Microsoft Edge (voces «Natural»), ' +
-      'en Chrome (voz «Google español») o instala voces mejoradas en tu sistema; o usa un motor en la nube.';
+      `en Chrome (voz «Google ${lang() === 'en' ? 'US English' : 'español'}») o instala voces mejoradas en tu sistema; o usa un motor en la nube.`;
   } else {
     hint = '★ = voz neuronal o mejorada (más natural). Se elige automáticamente la mejor disponible.';
   }
@@ -203,6 +242,20 @@ async function loadElevenVoices(): Promise<void> {
   }
 }
 
+/** El selector de acento muestra los acentos del idioma del documento abierto. */
+function populateAccents(): void {
+  el.accentLabel.textContent = lang() === 'en' ? 'Acento (inglés)' : 'Acento (español)';
+  el.accent.replaceChildren(
+    ...ACCENTS[lang()].map(([code, name]) => {
+      const opt = document.createElement('option');
+      opt.value = code;
+      opt.textContent = name;
+      return opt;
+    }),
+  );
+  el.accent.value = accent();
+}
+
 function showEnginePanels(): void {
   el.settings.querySelectorAll<HTMLElement>('[data-engine]').forEach((panel) => {
     panel.hidden = panel.dataset.engine !== settings.engine;
@@ -222,16 +275,17 @@ function initSettingsUI(): void {
   });
   showEnginePanels();
 
-  el.accent.value = settings.accent;
+  populateAccents();
   el.accent.addEventListener('change', () => {
-    settings.accent = el.accent.value;
-    settings.browserVoice = '';
+    if (lang() === 'en') settings.accentEn = el.accent.value;
+    else settings.accent = el.accent.value;
+    setPreferredVoice('');
     persistSettings();
     populateBrowserVoices();
   });
 
   el.browserVoice.addEventListener('change', () => {
-    settings.browserVoice = el.browserVoice.value;
+    setPreferredVoice(el.browserVoice.value);
     persistSettings();
     applyEngineSettings();
   });
@@ -288,7 +342,9 @@ function initSettingsUI(): void {
     el.testVoice.textContent = 'Reproduciendo…';
     try {
       await activeEngine().speak(
-        'Hola. Esta es la voz con la que vas a escuchar tus documentos. ¿Te suena natural? Si no, prueba con otra voz.',
+        lang() === 'en'
+          ? 'Hello. This is the voice you will hear your documents in. Does it sound natural? If not, try another voice.'
+          : 'Hola. Esta es la voz con la que vas a escuchar tus documentos. ¿Te suena natural? Si no, prueba con otra voz.',
         { rate: settings.rate },
       );
     } catch (e) {
@@ -336,7 +392,11 @@ function renderDocument(): void {
 
 function openDocument(loaded: LoadedDocument, start = 0): void {
   doc = loaded;
-  segments = buildSegments(loaded.blocks);
+  segments = buildSegments(loaded.blocks, lang());
+  el.docLang.value = lang();
+  el.text.lang = lang();
+  populateAccents();
+  populateBrowserVoices();
   if (!segments.length) {
     setLoadStatus('El documento no contiene texto legible.', true);
     return;
@@ -398,7 +458,7 @@ function refreshResumeCard(): void {
     return;
   }
   const pos = loadPosition();
-  const count = buildSegments(saved.blocks).length;
+  const count = buildSegments(saved.blocks, saved.lang).length;
   el.resumeCard.hidden = false;
   el.resumeTitle.textContent = saved.title;
   el.resumeProgress.textContent = count ? ` · ${Math.round((pos / count) * 100)} % escuchado` : '';
@@ -520,6 +580,18 @@ function initPlayer(): void {
   player.rate = settings.rate;
   el.rate.value = String(settings.rate);
   if (!el.rate.value) el.rate.value = '1';
+
+  // Cambiar el idioma rehace la preparación del texto y elige voces de ese idioma,
+  // manteniendo el párrafo en el que estábamos.
+  el.docLang.addEventListener('change', () => {
+    if (!doc) return;
+    const block = segments[player.index]?.block ?? 0;
+    const wasPlaying = player.state === 'playing';
+    openDocument({ ...doc, lang: el.docLang.value as Lang }, 0);
+    const start = segments.findIndex((s) => s.block >= block);
+    player.seek(start < 0 ? 0 : start);
+    if (wasPlaying) player.play();
+  });
 
   player.on('position', (index) => {
     highlight(index);

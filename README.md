@@ -2,11 +2,12 @@
 
 **Pruébalo:** https://manuelpcastro.github.io/SmartReader/
 
-Escucha documentos en español con una voz lo más natural posible. Sube un archivo, abre un enlace o pega un texto, y SmartReader lo lee en voz alta con controles de reproducción completos.
+Escucha documentos en español o en inglés con una voz lo más natural posible. Sube un archivo, abre un enlace o pega un texto, y SmartReader lo lee en voz alta con controles de reproducción completos.
 
 ## Funciones
 
-- **Fuentes**: PDF, Word (.docx), TXT, Markdown y HTML (arrastrar y soltar o elegir archivo); enlaces a PDF/páginas web, Google Docs públicos y Dropbox; texto pegado.
+- **Fuentes**: PDF, libros EPUB (sin DRM), Word (.docx), TXT, Markdown y HTML (arrastrar y soltar o elegir archivo); enlaces a PDF/páginas web, Google Docs públicos y Dropbox; texto pegado.
+- **Idiomas**: español e inglés. El idioma se detecta solo (en los EPUB se usa el del libro) y se puede cambiar en el reproductor; cambia la preparación del texto, la división en frases y las voces (acentos de España, México, Latinoamérica, Argentina, Colombia / EE. UU., Reino Unido, Australia, Irlanda, India).
 - **Controles**: reproducir, pausar (se retoma en la misma palabra), detener, frase anterior/siguiente, párrafo anterior/siguiente, barra de progreso para saltar a cualquier punto, clic en una frase para leer desde ahí, y velocidad de 0,75× a 2×.
 - **Atajos**: `Espacio` reproducir/pausar · `←`/`→` frase · `Mayús`+`←`/`→` párrafo · `Esc` detener. También funcionan las teclas multimedia y los controles de auriculares (Media Session).
 - **Seguimiento**: la frase en curso se resalta y la página se desplaza sola; muestra el tiempo restante estimado.
@@ -50,8 +51,8 @@ src/
   player.ts          reproductor: estado, navegación, pausas entre párrafos
   tts/browser.ts     motor Web Speech (ranking de voces naturales, pausa por palabra)
   tts/cloud.ts       motores OpenAI y ElevenLabs (caché y precarga de audio)
-  loaders/           lectura de PDF (pdf.js), DOCX (mammoth), HTML, Markdown, enlaces
-  text/              limpieza, segmentación y normalización del español
+  loaders/           lectura de PDF (pdf.js), EPUB (fflate), DOCX (mammoth), HTML, Markdown, enlaces
+  text/              limpieza, segmentación, detección de idioma y normalización (español e inglés)
 tests/               pruebas (vitest)
 ```
 
