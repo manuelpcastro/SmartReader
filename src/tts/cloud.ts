@@ -14,11 +14,33 @@ interface Job {
 
 const CACHE_LIMIT = 40;
 
+/** 50 ms de silencio en WAV, para desbloquear el <audio> en iOS. */
+function silentWavUrl(): string {
+  const samples = 400; // 8 kHz × 0,05 s
+  const bytes = new Uint8Array(44 + samples * 2);
+  const view = new DataView(bytes.buffer);
+  const ascii = (offset: number, text: string) => [...text].forEach((c, i) => (bytes[offset + i] = c.charCodeAt(0)));
+  ascii(0, 'RIFF');
+  view.setUint32(4, 36 + samples * 2, true);
+  ascii(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 16000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, 'data');
+  view.setUint32(40, samples * 2, true);
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+
 abstract class AudioEngine implements TtsEngine {
   readonly usesAudioElement = true;
   readonly audio = new Audio();
   private cache = new Map<string, Promise<string>>();
   private job: Job | null = null;
+  private unlocked = false;
 
   constructor() {
     this.audio.preload = 'auto';
@@ -52,6 +74,20 @@ abstract class AudioEngine implements TtsEngine {
   clearCache(): void {
     for (const entry of this.cache.values()) entry.then((url) => URL.revokeObjectURL(url)).catch(() => {});
     this.cache.clear();
+  }
+
+  /**
+   * En iOS un <audio> solo puede reproducirse por código después de haberse reproducido
+   * una vez dentro de un gesto del usuario. El audio de cada frase llega más tarde (tras
+   * la petición al servicio), así que en el primer toque reproducimos un silencio.
+   */
+  unlock(): void {
+    if (this.unlocked) return;
+    this.unlocked = true;
+    this.audio.src = silentWavUrl();
+    this.audio.play().catch((err: Error) => {
+      if (err.name === 'NotAllowedError') this.unlocked = false;
+    });
   }
 
   prefetch(text: string, opts: SpeakOptions): void {
