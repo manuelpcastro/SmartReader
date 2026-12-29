@@ -90,6 +90,7 @@ export class Player {
   play(): void {
     if (!this.segments.length) return;
     if (this.state === 'playing') return;
+    this.engine.unlock?.();
     if (this.state === 'paused') return this.resume();
     if (this.atEnd) this.seek(0);
     this.startRun();
@@ -103,6 +104,7 @@ export class Player {
 
   resume(): void {
     if (this.state !== 'paused') return;
+    this.engine.unlock?.();
     if (this.restartOnResume) {
       this.restartOnResume = false;
       this.startRun();

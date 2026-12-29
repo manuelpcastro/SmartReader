@@ -338,6 +338,7 @@ function initSettingsUI(): void {
 
   el.testVoice.addEventListener('click', async () => {
     player.release();
+    activeEngine().unlock?.();
     const label = el.testVoice.textContent;
     el.testVoice.textContent = 'Reproduciendo…';
     try {

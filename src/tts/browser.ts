@@ -75,6 +75,8 @@ export class BrowserEngine implements TtsEngine {
   lang = 'es-ES';
   pitch = 1;
   private job: Job | null = null;
+  /** Momento del último cancel(): Chrome descarta un speak() lanzado justo después. */
+  private cancelledAt = -Infinity;
 
   speak(text: string, opts: SpeakOptions): Promise<void> {
     this.cancel();
@@ -105,11 +107,22 @@ export class BrowserEngine implements TtsEngine {
       job.reject(new Error(`Error de síntesis: ${e.error}`));
     };
     job.utterance = u;
-    // Algunos navegadores (Chrome) descartan un speak() lanzado justo tras cancel().
+    if (speechSynthesis.speaking || speechSynthesis.pending) this.cancelSpeech();
+    // iOS solo deja hablar si speak() se llama dentro del propio toque del usuario,
+    // así que hablamos de inmediato siempre que se pueda. Solo justo después de un
+    // cancel() esperamos un instante, porque Chrome descartaría la frase.
+    if (performance.now() - this.cancelledAt < 100) {
+      setTimeout(() => {
+        if (job.utterance === u && !job.paused) speechSynthesis.speak(u);
+      }, 30);
+    } else {
+      speechSynthesis.speak(u);
+    }
+  }
+
+  private cancelSpeech(): void {
     speechSynthesis.cancel();
-    setTimeout(() => {
-      if (job.utterance === u && !job.paused) speechSynthesis.speak(u);
-    }, 30);
+    this.cancelledAt = performance.now();
   }
 
   /**
@@ -122,7 +135,7 @@ export class BrowserEngine implements TtsEngine {
     job.paused = true;
     job.base = job.lastBoundary;
     job.utterance = undefined;
-    speechSynthesis.cancel();
+    this.cancelSpeech();
   }
 
   resume(): void {
@@ -137,7 +150,7 @@ export class BrowserEngine implements TtsEngine {
     this.job = null;
     if (!job) return;
     job.utterance = undefined;
-    speechSynthesis.cancel();
+    this.cancelSpeech();
     job.reject(new CancelledError());
   }
 
