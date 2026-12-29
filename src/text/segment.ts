@@ -1,6 +1,8 @@
 // División del documento en frases navegables.
 
+import type { Lang } from './language';
 import { normalizeForSpeech } from './normalize';
+import { normalizeEnglish } from './normalize-en';
 
 export type BlockKind = 'heading' | 'paragraph';
 
@@ -39,10 +41,28 @@ const STRONG_NON_TERMINAL = new Set([
   'núm', 'n', 'vol', 'cap', 'art', 'fig',
 ]);
 
+/** Abreviaturas inglesas: las fuertes casi nunca cierran frase aunque las siga una mayúscula. */
+const NON_TERMINAL_EN = new Set([
+  'mr', 'mrs', 'ms', 'dr', 'prof', 'st', 'jr', 'sr', 'vs', 'etc', 'e', 'g', 'i', 'no', 'p', 'pp', 'fig', 'ch',
+  'vol', 'ed', 'approx', 'dept', 'est', 'inc', 'ltd', 'co', 'corp', 'mt', 'ft', 'rev', 'gen', 'col', 'lt', 'sgt',
+  'capt', 'gov', 'sen', 'rep', 'u', 's', 'a', 'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept',
+  'oct', 'nov', 'dec',
+]);
+const STRONG_NON_TERMINAL_EN = new Set([
+  'mr', 'mrs', 'ms', 'dr', 'prof', 'st', 'mt', 'rev', 'gen', 'col', 'lt', 'sgt', 'capt', 'gov', 'sen', 'rep',
+  'no', 'p', 'pp', 'fig', 'ch', 'vol',
+]);
+
+const ABBREVIATIONS: Record<Lang, { weak: Set<string>; strong: Set<string> }> = {
+  es: { weak: NON_TERMINAL, strong: STRONG_NON_TERMINAL },
+  en: { weak: NON_TERMINAL_EN, strong: STRONG_NON_TERMINAL_EN },
+};
+
 const OPENING = /^[\s"'«“‘(\[]*[¿¡—–-]?[\s"'«“‘(\[]*[\p{Lu}\d¿¡]/u;
 
 /** Divide un párrafo en frases, respetando abreviaturas, iniciales y decimales. */
-export function splitSentences(text: string): string[] {
+export function splitSentences(text: string, lang: Lang = 'es'): string[] {
+  const { weak, strong } = ABBREVIATIONS[lang];
   const out: string[] = [];
   const re = /([.!?…]+)(["'»”’)\]]*)(\s+)/g;
   let start = 0;
@@ -57,10 +77,10 @@ export function splitSentences(text: string): string[] {
       const original = before.match(/(\p{L}+)$/u)?.[1] ?? '';
       // Inicial de nombre propio: "J. R. R. Tolkien".
       if (/^\p{Lu}$/u.test(original)) continue;
-      if (STRONG_NON_TERMINAL.has(word)) continue;
+      if (strong.has(word)) continue;
       // Abreviatura seguida de minúscula/número: no es fin de frase (ya filtrado por OPENING
       // para minúsculas); seguida de número, tampoco.
-      if (NON_TERMINAL.has(word) && /^\s*\d/.test(rest)) continue;
+      if (weak.has(word) && /^\s*\d/.test(rest)) continue;
     }
     const sentence = text.slice(start, end).trim();
     if (sentence) out.push(sentence);
@@ -103,14 +123,15 @@ export function splitLong(sentence: string, max = 200): string[] {
   return [...splitLong(sentence.slice(0, best).trim(), max), ...splitLong(sentence.slice(best).trim(), max)];
 }
 
-export function buildSegments(blocks: Block[]): Segment[] {
+export function buildSegments(blocks: Block[], lang: Lang = 'es'): Segment[] {
+  const normalize = lang === 'en' ? normalizeEnglish : normalizeForSpeech;
   const segments: Segment[] = [];
   blocks.forEach((block, b) => {
     const pieces =
-      block.kind === 'heading' ? [block.text.trim()] : splitSentences(block.text).flatMap((s) => splitLong(s));
+      block.kind === 'heading' ? [block.text.trim()] : splitSentences(block.text, lang).flatMap((s) => splitLong(s));
     const valid = pieces.filter((p) => /[\p{L}\p{N}]/u.test(p));
     valid.forEach((text, i) => {
-      const spoken = normalizeForSpeech(text);
+      const spoken = normalize(text);
       if (!spoken) return;
       segments.push({
         index: segments.length,

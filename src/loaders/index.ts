@@ -1,14 +1,17 @@
-// Carga de documentos: archivos locales (PDF, DOCX, TXT, Markdown, HTML), enlaces y texto pegado.
+// Carga de documentos: archivos locales (PDF, EPUB, DOCX, TXT, Markdown, HTML), enlaces y texto pegado.
 
 import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText } from '../text/blocks';
+import { detectLanguage, type Lang } from '../text/language';
 import type { Block } from '../text/segment';
 
 export interface LoadedDocument {
   title: string;
   blocks: Block[];
+  /** Idioma del texto (detectado o elegido por el usuario). Ausente en documentos guardados antes. */
+  lang?: Lang;
 }
 
-export const ACCEPTED_FILES = '.pdf,.docx,.txt,.md,.markdown,.html,.htm,.text';
+export const ACCEPTED_FILES = '.pdf,.epub,.docx,.txt,.md,.markdown,.html,.htm,.xhtml,.text';
 
 function stripExtension(name: string): string {
   return name.replace(/\.[^.]+$/, '');
@@ -30,13 +33,20 @@ export async function loadFile(file: File): Promise<LoadedDocument> {
 
 async function loadBuffer(buffer: ArrayBuffer, ext: string, mime: string, title: string): Promise<LoadedDocument> {
   let blocks: Block[];
-  if (ext === 'pdf' || mime === 'application/pdf') {
+  let lang: Lang | undefined;
+  if (ext === 'epub' || mime === 'application/epub+zip') {
+    const { readEpub } = await import('./epub');
+    const book = readEpub(buffer);
+    blocks = book.blocks;
+    lang = book.lang;
+    title = book.title || title;
+  } else if (ext === 'pdf' || mime === 'application/pdf') {
     const { blocksFromPdf } = await import('./pdf');
     blocks = await blocksFromPdf(buffer);
   } else if (ext === 'docx' || mime.includes('wordprocessingml')) {
     const { htmlFromDocx } = await import('./docx');
     blocks = blocksFromHtml(await htmlFromDocx(buffer));
-  } else if (ext === 'html' || ext === 'htm' || mime.includes('html')) {
+  } else if (ext === 'html' || ext === 'htm' || ext === 'xhtml' || mime.includes('html')) {
     const html = decodeText(buffer);
     blocks = blocksFromHtml(html);
     title = new DOMParser().parseFromString(html, 'text/html').title.trim() || title;
@@ -52,7 +62,7 @@ async function loadBuffer(buffer: ArrayBuffer, ext: string, mime: string, title:
         : 'El documento no contiene texto legible.',
     );
   }
-  return { title, blocks };
+  return { title, blocks, lang: lang ?? detectLanguage(blocks.map((b) => b.text).join(' ')) };
 }
 
 /** Enlaces de Google Docs → exportación (el documento debe ser público). */
@@ -89,5 +99,5 @@ export function loadPastedText(text: string, title = 'Texto pegado'): LoadedDocu
   const blocks = /^\s{0,3}#{1,6}\s/m.test(text) ? blocksFromMarkdown(text) : blocksFromPlainText(text);
   if (!blocks.length) throw new Error('Pega algún texto para leer.');
   const first = blocks[0].kind === 'heading' ? blocks[0].text : title;
-  return { title: first, blocks };
+  return { title: first, blocks, lang: detectLanguage(text) };
 }

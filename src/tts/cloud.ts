@@ -141,6 +141,14 @@ async function errorMessage(res: Response, service: string): Promise<string> {
   return `${service} (${res.status}): ${detail || res.statusText}`;
 }
 
+export const ACCENT_DESCRIPTIONS_EN: Record<string, string> = {
+  'en-US': 'General American English',
+  'en-GB': 'British English (Received Pronunciation)',
+  'en-AU': 'Australian English',
+  'en-IE': 'Irish English',
+  'en-IN': 'Indian English',
+};
+
 export const ACCENT_DESCRIPTIONS: Record<string, string> = {
   'es-ES': 'español de España (castellano peninsular, con distinción de "z" y "c")',
   'es-MX': 'español de México',
@@ -164,6 +172,17 @@ export class OpenAIEngine extends AudioEngine {
   }
 
   instructions(): string {
+    if (this.accent.startsWith('en')) {
+      return [
+        `Speak ${ACCENT_DESCRIPTIONS_EN[this.accent] ?? 'English'} with a native accent.`,
+        'Read like a warm, natural audiobook narrator: expressive but not exaggerated intonation,',
+        'an unhurried pace that respects commas and full stops, rising intonation on questions',
+        'and emphasis on exclamations. Never sound robotic or monotonous.',
+        this.style,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
     const accent = ACCENT_DESCRIPTIONS[this.accent] ?? 'español';
     return [
       `Habla en ${accent}, con pronunciación nativa.`,

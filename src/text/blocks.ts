@@ -118,9 +118,18 @@ export function blocksFromMarkdown(md: string): Block[] {
 }
 
 /** Extrae bloques legibles de un documento HTML (artículos web, DOCX convertido…). */
-export function blocksFromHtml(html: string): Block[] {
+export function blocksFromHtml(html: string, { bookChapter = false } = {}): Block[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('script, style, noscript, nav, header, footer, aside, form, button, svg, iframe, template, figure img').forEach((el) => el.remove());
+  // En una página web, cabecera/pie/menús son ruido; en un capítulo de libro la
+  // <header> suele contener el título del capítulo, así que se conserva.
+  const noise = bookChapter
+    ? 'script, style, noscript, nav, form, button, svg, iframe, template'
+    : 'script, style, noscript, nav, header, footer, aside, form, button, svg, iframe, template, figure img';
+  doc.querySelectorAll(noise).forEach((el) => el.remove());
+  // Llamadas a notas al pie ("¹", "[3]"): leerlas interrumpe la frase.
+  doc.querySelectorAll('sup a, a[epub\\:type="noteref"], a[role="doc-noteref"]').forEach((el) => {
+    (el.closest('sup') ?? el).remove();
+  });
   const root = doc.querySelector('article') ?? doc.querySelector('main') ?? doc.body;
   if (!root) return [];
   const selector = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dt, dd, figcaption, td, th';

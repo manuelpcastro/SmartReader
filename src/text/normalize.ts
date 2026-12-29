@@ -4,6 +4,7 @@
 // abreviaturas ni símbolos, con los números escritos con la concordancia correcta
 // y con una puntuación que marque bien las pausas y la entonación.
 
+import type { Lang } from './language';
 import { cardinal, cardinalFor, digits, ordinal, parseRoman, type Gender } from './numbers';
 
 const MONTHS = [
@@ -275,6 +276,15 @@ export function normalizeForSpeech(input: string): string {
     .replace(/\s@\s/g, ' arroba ')
     .replace(/\s\/\s/g, ', ');
 
+  return finishForSpeech(s, 'es');
+}
+
+/**
+ * Último paso, común a todos los idiomas: puntuación que guía la entonación
+ * (incisos como pausas, comillas fuera, mayúsculas, final de frase).
+ */
+export function finishForSpeech(input: string, lang: Lang): string {
+  let s = input;
   // Incisos: paréntesis y rayas se convierten en pausas breves.
   s = s.replace(/\s*[([]\s*/g, ', ').replace(/\s*[)\]]\s*(?=[.,;:!?…])/g, '').replace(/\s*[)\]]\s*/g, ', ');
   s = s.replace(/^\s*[—–-]\s*/, ' '); // raya de diálogo al inicio
@@ -305,8 +315,10 @@ export function normalizeForSpeech(input: string): string {
   if (!s) return s;
 
   // Preguntas/exclamaciones sin signo de apertura: los motores entonan mejor con ambos.
-  if (/\?$/.test(s) && !s.includes('¿')) s = `¿${s}`;
-  if (/!$/.test(s) && !s.includes('¡')) s = `¡${s}`;
+  if (lang === 'es') {
+    if (/\?$/.test(s) && !s.includes('¿')) s = `¿${s}`;
+    if (/!$/.test(s) && !s.includes('¡')) s = `¡${s}`;
+  }
 
   // Toda frase termina en puntuación para que la entonación "cierre".
   // (Un fragmento cortado en una coma la conserva: la entonación queda "abierta".)

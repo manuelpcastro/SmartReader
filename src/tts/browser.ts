@@ -52,11 +52,12 @@ export function scoreVoice(v: SpeechSynthesisVoice, accent: string): VoiceInfo {
   return { voice: v, score, natural };
 }
 
-export function spanishVoices(accent: string): VoiceInfo[] {
+/** Voces del idioma (es/en), de la más natural a la menos, priorizando el acento elegido. */
+export function voicesFor(lang: string, accent: string): VoiceInfo[] {
   if (!browserTtsSupported()) return [];
   return speechSynthesis
     .getVoices()
-    .filter((v) => v.lang.toLowerCase().startsWith('es'))
+    .filter((v) => v.lang.toLowerCase().startsWith(lang))
     .map((v) => scoreVoice(v, accent))
     .sort((a, b) => b.score - a.score || a.voice.name.localeCompare(b.voice.name));
 }

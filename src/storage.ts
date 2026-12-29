@@ -6,10 +6,14 @@ export type EngineId = 'browser' | 'openai' | 'elevenlabs';
 
 export interface Settings {
   engine: EngineId;
+  /** Acento y voz del navegador preferidos para documentos en español… */
   accent: string;
   rate: number;
   pitch: number;
   browserVoice: string;
+  /** …y para documentos en inglés. */
+  accentEn: string;
+  browserVoiceEn: string;
   openaiKey: string;
   openaiVoice: string;
   openaiStyle: string;
@@ -24,6 +28,8 @@ const DEFAULTS: Settings = {
   rate: 1,
   pitch: 1,
   browserVoice: '',
+  accentEn: 'en-US',
+  browserVoiceEn: '',
   openaiKey: '',
   openaiVoice: 'coral',
   openaiStyle: '',
@@ -45,11 +51,13 @@ function read<T>(key: string): T | null {
   }
 }
 
-function write(key: string, value: unknown): void {
+function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
     /* almacenamiento lleno o bloqueado: no es crítico */
+    return false;
   }
 }
 
@@ -62,7 +70,15 @@ export function saveSettings(s: Settings): void {
 }
 
 export function saveDocument(doc: LoadedDocument): void {
-  write(DOC_KEY, doc);
+  // Un libro muy largo puede no caber; en ese caso se olvida el anterior para no
+  // ofrecer "continuar" con un documento que no es el último abierto.
+  if (!write(DOC_KEY, doc)) {
+    try {
+      localStorage.removeItem(DOC_KEY);
+    } catch {
+      /* almacenamiento bloqueado */
+    }
+  }
 }
 
 export function loadDocument(): LoadedDocument | null {
